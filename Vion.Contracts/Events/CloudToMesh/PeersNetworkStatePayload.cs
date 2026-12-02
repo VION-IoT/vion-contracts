@@ -18,6 +18,6 @@ namespace Vion.Contracts.Events.CloudToMesh
     ///     The peer gateway's own host names or IP literals, in order of preference, any address family; empty when there
     ///     are none.
     /// </param>
-    /// <param name="BrokerMtlsPort">The port of the peer broker's mTLS listener.</param>
+    /// <param name="BrokerMtlsPort">The port of the mTLS listener of the peer gateway's local broker.</param>
     public readonly record struct PeerNetworkState(Guid GatewayId, string InstallationTopic, List<string> Addresses, int BrokerMtlsPort);
 }
