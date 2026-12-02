@@ -19,7 +19,6 @@ namespace Vion.Contracts.Events.MeshToCloud
 
     public enum BridgeConnectionStatus
     {
-        /// <summary>No state has been received for the bridge. First on purpose, so a missing status reads as this.</summary>
         Unknown,
 
         Disconnected,
