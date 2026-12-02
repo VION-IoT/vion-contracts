@@ -55,7 +55,7 @@ namespace Vion.Contracts.AotProof
                 return 1;
             }
 
-            Console.WriteLine("AOT proof passed: 10 records + 2 enums round-tripped through HwJsonContext, 5 payloads through EventsJsonContext.");
+            Console.WriteLine("AOT proof passed: 10 records + 2 enums round-tripped through HwJsonContext, 6 payloads through EventsJsonContext.");
 
             return 0;
         }
@@ -139,6 +139,11 @@ namespace Vion.Contracts.AotProof
                   EventsJsonContext.Default.BridgingDeclarationPayload,
                   "{\"declarations\":[{\"topicFilter\":\"tenant/installation-b/#\",\"access\":\"Publish\"}]}",
                   (left, right) => left.Declarations.SequenceEqual(right.Declarations));
+
+            Check(new BridgingStatePayload([new BridgeState(new Guid("0e7a3f19-62c4-4d8b-9b15-a4f0c6d2e873"), BridgeConnectionStatus.Connected)]),
+                  EventsJsonContext.Default.BridgingStatePayload,
+                  "{\"bridges\":[{\"gatewayId\":\"0e7a3f19-62c4-4d8b-9b15-a4f0c6d2e873\",\"status\":\"Connected\"}]}",
+                  (left, right) => left.Bridges.SequenceEqual(right.Bridges));
 
             // An object-typed value: written by its runtime type, read back as a JsonElement and written again — both
             // need metadata the context registers explicitly.

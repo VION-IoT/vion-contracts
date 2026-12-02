@@ -10,14 +10,14 @@ namespace Vion.Contracts.Events.CloudToMesh
     public record PeersNetworkStatePayload(List<PeerNetworkState> Peers) : IMessage;
 
     /// <summary>
-    ///     A peer gateway and where its broker can be reached.
+    ///     A peer gateway with its identity and its network state.
     /// </summary>
     /// <param name="GatewayId">The peer gateway's id.</param>
     /// <param name="InstallationTopic">The peer gateway's installation topic.</param>
     /// <param name="Addresses">
-    ///     Host names or IP literals the peer's broker can be dialled on, in order of preference, any address family;
-    ///     empty when there are none.
+    ///     The peer gateway's own host names or IP literals, in order of preference, any address family; empty when there
+    ///     are none.
     /// </param>
-    /// <param name="Port">The port of the peer broker's mTLS listener.</param>
-    public readonly record struct PeerNetworkState(Guid GatewayId, string InstallationTopic, List<string> Addresses, int Port);
+    /// <param name="BrokerMtlsPort">The port of the mTLS listener of the peer gateway's local broker.</param>
+    public readonly record struct PeerNetworkState(Guid GatewayId, string InstallationTopic, List<string> Addresses, int BrokerMtlsPort);
 }

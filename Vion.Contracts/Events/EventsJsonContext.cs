@@ -56,6 +56,7 @@ namespace Vion.Contracts.Events
     // MeshToCloud
     [JsonSerializable(typeof(AlarmCloseAllPayload))]
     [JsonSerializable(typeof(AlarmStateChangedPayload))]
+    [JsonSerializable(typeof(BridgingStatePayload))]
     [JsonSerializable(typeof(CertificateStatePayload))]
     [JsonSerializable(typeof(GetAutomationsPayload))]
     [JsonSerializable(typeof(GetInstallationTopicPayload))]
@@ -115,6 +116,7 @@ namespace Vion.Contracts.Events
                                      typeof(JsonStringEnumConverter<TriggerType>),
 
                                      // MeshToCloud
+                                     typeof(JsonStringEnumConverter<BridgeConnectionStatus>),
                                      typeof(JsonStringEnumConverter<ConnectionStatus>),
                                      typeof(JsonStringEnumConverter<HealthStatus>),
                                      typeof(JsonStringEnumConverter<ServiceState>),
