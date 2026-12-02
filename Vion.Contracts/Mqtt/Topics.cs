@@ -132,6 +132,9 @@ namespace Vion.Contracts.Mqtt
         // Cloud -> Mesh
         public const string PeersNetworkState = "/cloud/system/peers/network/state";
 
+        // Mesh -> Cloud
+        public const string BridgingStateCloud = "/cloud/system/bridging/state";
+
         #endregion
 
         #region Mesh - Dale & Hal

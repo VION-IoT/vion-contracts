@@ -79,6 +79,8 @@ namespace Vion.Contracts.Events.MeshToCloud
         BridgeApplied,
 
         BridgeRemoved,
+
+        PeerAccessApplied,
     }
 
     public enum SystemEventSource
@@ -102,6 +104,8 @@ namespace Vion.Contracts.Events.MeshToCloud
         LogicConfiguration,
 
         Bridging,
+
+        Network,
     }
 
     public enum SystemEventStatus

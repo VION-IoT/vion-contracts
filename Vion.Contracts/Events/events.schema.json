@@ -286,7 +286,7 @@
             ]
           }
         },
-        "port": {
+        "brokerMtlsPort": {
           "type": "integer"
         }
       }
@@ -534,6 +534,25 @@
           "type": "string"
         },
         "value": true
+      }
+    },
+    "MeshToCloud.BridgeConnectionStatus": {
+      "enum": [
+        "Unknown",
+        "Disconnected",
+        "Connected"
+      ]
+    },
+    "MeshToCloud.BridgeState": {
+      "type": "object",
+      "properties": {
+        "gatewayId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "status": {
+          "$ref": "#/$defs/MeshToCloud.BridgeConnectionStatus"
+        }
       }
     },
     "MeshToCloud.Component": {
@@ -797,7 +816,8 @@
         "SystemService",
         "SystemControl",
         "LogicConfiguration",
-        "Bridging"
+        "Bridging",
+        "Network"
       ]
     },
     "MeshToCloud.SystemEventStatus": {
@@ -835,7 +855,8 @@
         "BridgingDeclarationAccepted",
         "BridgingDeclarationRejected",
         "BridgeApplied",
-        "BridgeRemoved"
+        "BridgeRemoved",
+        "PeerAccessApplied"
       ]
     },
     "Microsoft.Extensions.Logging.LogLevel": {
@@ -1289,6 +1310,26 @@
         ]
       }
     },
+    "MeshToCloud.BridgingStatePayload": {
+      "schema": "BridgingStatePayload",
+      "jsonSchema": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "bridges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/MeshToCloud.BridgeState"
+            }
+          }
+        },
+        "required": [
+          "bridges"
+        ]
+      }
+    },
     "MeshToCloud.CertificateStatePayload": {
       "schema": "CertificateStatePayload",
       "jsonSchema": {
@@ -1434,13 +1475,13 @@
               ]
             }
           },
-          "port": {
+          "brokerMtlsPort": {
             "type": "integer"
           }
         },
         "required": [
           "addresses",
-          "port"
+          "brokerMtlsPort"
         ]
       }
     },

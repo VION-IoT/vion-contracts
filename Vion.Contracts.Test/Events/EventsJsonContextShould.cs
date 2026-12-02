@@ -22,9 +22,10 @@ namespace Vion.Contracts.Test.Events
     [TestClass]
     public class EventsJsonContextShould
     {
-        // Every JsonStringEnumConverter<T> registered across mesh's contexts (18 enums), plus AccessType, which no mesh
-        // context converts yet: mesh's BridgingJsonContext converts it from the mesh release that reads
-        // BridgingDeclarationPayload.
+        // Every JsonStringEnumConverter<T> registered across mesh's contexts (18 enums), plus two no mesh context converts
+        // yet: AccessType, which mesh's BridgingJsonContext converts from the mesh release that reads
+        // BridgingDeclarationPayload, and BridgeConnectionStatus, which mesh converts from the release that sends
+        // BridgingStatePayload.
         private static readonly Type[] StringEnums =
         [
             typeof(ActionType),
@@ -46,6 +47,7 @@ namespace Vion.Contracts.Test.Events
             typeof(TimingUnit),
             typeof(TriggerType),
             typeof(AccessType),
+            typeof(BridgeConnectionStatus),
         ];
 
         [TestMethod]
