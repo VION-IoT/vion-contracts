@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Immutable;
 using System.Text.Json.Nodes;
 using Vion.Contracts.Events.CloudToMesh.Automations;
 using Vion.Contracts.TypeRef;
@@ -10,7 +9,7 @@ namespace Vion.Contracts.Test.TypeRef
     public class TypePathShould
     {
         // Meter { frequency: number, phases: Phase[] }, Phase { voltage: number, current: number }; every field required,
-        // nothing nullable. Parsed from JSON, as both callers hold it.
+        // nothing nullable.
         private const string MeterJson = """
                                          {
                                            "type": "object", "title": "Meter", "additionalProperties": false,
@@ -96,7 +95,7 @@ namespace Vion.Contracts.Test.TypeRef
         [DataRow(new string[0])]
         public void ResolveNoPathOnAPrimitiveToThatPrimitive(string[]? path)
         {
-            Assert.AreEqual(new TypePathLeaf(Number, false), Number.ResolvePath(path));
+            Assert.AreEqual(new TypePathLeaf(Number, false), ResolveIn(Number, path));
         }
 
         [TestMethod]
@@ -104,20 +103,20 @@ namespace Vion.Contracts.Test.TypeRef
         [DataRow(new string[0])]
         public void ResolveNoPathOnANullablePrimitiveToThatPrimitiveNullable(string[]? path)
         {
-            Assert.AreEqual(new TypePathLeaf(Number, true), new NullableTypeRef(Number).ResolvePath(path));
+            Assert.AreEqual(new TypePathLeaf(Number, true), ResolveIn(new NullableTypeRef(Number), path));
         }
 
         [TestMethod]
         public void ResolveNoPathOnAnEnumToTheEnumItself()
         {
-            Assert.AreEqual(new TypePathLeaf(Mode, false), Mode.ResolvePath(null));
-            Assert.AreEqual(new TypePathLeaf(Mode, true), new NullableTypeRef(Mode).ResolvePath([]));
+            Assert.AreEqual(new TypePathLeaf(Mode, false), ResolveIn(Mode, null));
+            Assert.AreEqual(new TypePathLeaf(Mode, true), ResolveIn(new NullableTypeRef(Mode), []));
         }
 
         [TestMethod]
         public void RefuseNoPathOnAStruct()
         {
-            var exception = Assert.ThrowsExactly<InvalidTypePathException>(() => Meter().ResolvePath([]));
+            var exception = Assert.ThrowsExactly<InvalidTypePathException>(() => TypePath.Resolve(Meter(), []));
 
             StringAssert.Contains(exception.Message, "The empty path ends on the struct 'Meter'");
         }
@@ -125,25 +124,25 @@ namespace Vion.Contracts.Test.TypeRef
         [TestMethod]
         public void ResolveAFieldOfAStructAtAPosition()
         {
-            Assert.AreEqual(new TypePathLeaf(Number, false), Meter().ResolvePath(["phases", "2", "current"]));
+            Assert.AreEqual(new TypePathLeaf(Number, false), TypePath.Resolve(Meter(), ["phases", "2", "current"]));
         }
 
         [TestMethod]
         public void ResolveAFieldOfTheRoot()
         {
-            Assert.AreEqual(new TypePathLeaf(Number, false), Meter().ResolvePath(["frequency"]));
+            Assert.AreEqual(new TypePathLeaf(Number, false), TypePath.Resolve(Meter(), ["frequency"]));
         }
 
         [TestMethod]
         public void ResolvePositionZero()
         {
-            Assert.AreEqual(new TypePathLeaf(Number, false), Meter().ResolvePath(["phases", "0", "voltage"]));
+            Assert.AreEqual(new TypePathLeaf(Number, false), TypePath.Resolve(Meter(), ["phases", "0", "voltage"]));
         }
 
         [TestMethod]
         public void RefuseAFieldNotInTheStructNamingIt()
         {
-            var exception = Assert.ThrowsExactly<InvalidTypePathException>(() => Meter().ResolvePath(["phases", "2", "curent"]));
+            var exception = Assert.ThrowsExactly<InvalidTypePathException>(() => TypePath.Resolve(Meter(), ["phases", "2", "curent"]));
 
             StringAssert.Contains(exception.Message, "'curent' at index 2");
             StringAssert.Contains(exception.Message, "not a field of struct 'Phase'");
@@ -152,7 +151,7 @@ namespace Vion.Contracts.Test.TypeRef
         [TestMethod]
         public void MatchFieldNamesCaseSensitively()
         {
-            var exception = Assert.ThrowsExactly<InvalidTypePathException>(() => Meter().ResolvePath(["Frequency"]));
+            var exception = Assert.ThrowsExactly<InvalidTypePathException>(() => TypePath.Resolve(Meter(), ["Frequency"]));
 
             StringAssert.Contains(exception.Message, "'Frequency' at index 0");
         }
@@ -170,7 +169,7 @@ namespace Vion.Contracts.Test.TypeRef
         [DataRow("٢")] // ARABIC-INDIC DIGIT TWO: a digit to char.IsDigit, not to a position
         public void RefuseAnEntryThatIsNotAPositionAtAnArray(string entry)
         {
-            var exception = Assert.ThrowsExactly<InvalidTypePathException>(() => Meter().ResolvePath(["phases", entry, "current"]));
+            var exception = Assert.ThrowsExactly<InvalidTypePathException>(() => TypePath.Resolve(Meter(), ["phases", entry, "current"]));
 
             StringAssert.Contains(exception.Message, $"'{entry}' at index 1");
             StringAssert.Contains(exception.Message, "is not a position");
@@ -179,7 +178,7 @@ namespace Vion.Contracts.Test.TypeRef
         [TestMethod]
         public void RefuseAPathThatGoesOnPastAPrimitive()
         {
-            var exception = Assert.ThrowsExactly<InvalidTypePathException>(() => Meter().ResolvePath(["frequency", "x"]));
+            var exception = Assert.ThrowsExactly<InvalidTypePathException>(() => TypePath.Resolve(Meter(), ["frequency", "x"]));
 
             StringAssert.Contains(exception.Message, "'x' at index 1");
             StringAssert.Contains(exception.Message, "goes on past the primitive Double");
@@ -188,7 +187,7 @@ namespace Vion.Contracts.Test.TypeRef
         [TestMethod]
         public void RefuseAPathThatGoesOnPastAnEnum()
         {
-            var exception = Assert.ThrowsExactly<InvalidTypePathException>(() => Mode.ResolvePath(["Eco"]));
+            var exception = Assert.ThrowsExactly<InvalidTypePathException>(() => ResolveIn(Mode, ["Eco"]));
 
             StringAssert.Contains(exception.Message, "goes on past the enum 'Mode'");
         }
@@ -196,7 +195,7 @@ namespace Vion.Contracts.Test.TypeRef
         [TestMethod]
         public void RefuseAPathThatEndsOnAStruct()
         {
-            var exception = Assert.ThrowsExactly<InvalidTypePathException>(() => Meter().ResolvePath(["phases", "2"]));
+            var exception = Assert.ThrowsExactly<InvalidTypePathException>(() => TypePath.Resolve(Meter(), ["phases", "2"]));
 
             StringAssert.Contains(exception.Message, "Path [\"phases\",\"2\"] ends on the struct 'Phase'");
         }
@@ -204,7 +203,7 @@ namespace Vion.Contracts.Test.TypeRef
         [TestMethod]
         public void RefuseAPathThatEndsOnAnArray()
         {
-            var exception = Assert.ThrowsExactly<InvalidTypePathException>(() => Meter().ResolvePath(["phases"]));
+            var exception = Assert.ThrowsExactly<InvalidTypePathException>(() => TypePath.Resolve(Meter(), ["phases"]));
 
             StringAssert.Contains(exception.Message, "Path [\"phases\"] ends on an array");
         }
@@ -212,7 +211,7 @@ namespace Vion.Contracts.Test.TypeRef
         [TestMethod]
         public void RefuseANullEntry()
         {
-            var exception = Assert.ThrowsExactly<InvalidTypePathException>(() => Meter().ResolvePath(["phases", null!, "current"]));
+            var exception = Assert.ThrowsExactly<InvalidTypePathException>(() => TypePath.Resolve(Meter(), ["phases", null!, "current"]));
 
             StringAssert.Contains(exception.Message, "index 1");
         }
@@ -227,7 +226,7 @@ namespace Vion.Contracts.Test.TypeRef
             var json = JsonNode.Parse(MeterJson)!;
             MakeNullable(At(json, pointer));
 
-            var leaf = TypeSchemaSerialization.FromJsonSchema(json).Type.ResolvePath(["phases", "2", "current"]);
+            var leaf = TypePath.Resolve(json, ["phases", "2", "current"]);
 
             Assert.AreEqual(new TypePathLeaf(Number, true), leaf);
         }
@@ -238,7 +237,7 @@ namespace Vion.Contracts.Test.TypeRef
             var json = JsonNode.Parse(MeterJson)!;
             json["required"] = new JsonArray((JsonNode?)"frequency");
 
-            var leaf = TypeSchemaSerialization.FromJsonSchema(json).Type.ResolvePath(["phases", "2", "current"]);
+            var leaf = TypePath.Resolve(json, ["phases", "2", "current"]);
 
             Assert.AreEqual(new TypePathLeaf(Number, true), leaf);
         }
@@ -250,7 +249,7 @@ namespace Vion.Contracts.Test.TypeRef
             json["required"] = new JsonArray((JsonNode?)"phases");
             MakeNullable(At(json, "/properties/phases/items/properties/voltage"));
 
-            var leaf = TypeSchemaSerialization.FromJsonSchema(json).Type.ResolvePath(["phases", "2", "current"]);
+            var leaf = TypePath.Resolve(json, ["phases", "2", "current"]);
 
             Assert.AreEqual(new TypePathLeaf(Number, false), leaf);
         }
@@ -263,7 +262,7 @@ namespace Vion.Contracts.Test.TypeRef
             var leafType = nullable ? new NullableTypeRef(Mode) : (Vion.Contracts.TypeRef.TypeRef)Mode;
             var type = new StructTypeRef("Device", [new StructField("mode", leafType)], ["mode"]);
 
-            Assert.AreEqual(new TypePathLeaf(Mode, nullable), type.ResolvePath(["mode"]));
+            Assert.AreEqual(new TypePathLeaf(Mode, nullable), ResolveIn(type, ["mode"]));
         }
 
         [TestMethod]
@@ -273,9 +272,7 @@ namespace Vion.Contracts.Test.TypeRef
             const string json = """
                                 { "type": "array", "items": { "type": ["array", "null"], "items": { "type": "integer", "format": "int32" } } }
                                 """;
-            var type = TypeSchemaSerialization.FromJsonSchema(JsonNode.Parse(json)!).Type;
-
-            Assert.AreEqual(new TypePathLeaf(new PrimitiveTypeRef(PrimitiveKind.Int), true), type.ResolvePath(["0", "3"]));
+            Assert.AreEqual(new TypePathLeaf(new PrimitiveTypeRef(PrimitiveKind.Int), true), TypePath.Resolve(JsonNode.Parse(json)!, ["0", "3"]));
         }
 
         [TestMethod]
@@ -289,7 +286,7 @@ namespace Vion.Contracts.Test.TypeRef
                                 Path = ["phases", "2", "current"],
                             };
 
-            var leaf = TypeSchemaSerialization.FromJsonSchema(parameter.Schema!).Type.ResolvePath(parameter.Path);
+            var leaf = TypePath.Resolve(parameter.Schema!, parameter.Path);
 
             Assert.AreEqual(new TypePathLeaf(Number, false), leaf);
         }
@@ -307,7 +304,7 @@ namespace Vion.Contracts.Test.TypeRef
         {
             var expected = leaf == "Mode" ? Mode : (Vion.Contracts.TypeRef.TypeRef)new PrimitiveTypeRef(Enum.Parse<PrimitiveKind>(leaf));
 
-            Assert.AreEqual(new TypePathLeaf(expected, nullable), Site().ResolvePath(path.Split('/')));
+            Assert.AreEqual(new TypePathLeaf(expected, nullable), TypePath.Resolve(Site(), path.Split('/')));
         }
 
         [TestMethod]
@@ -324,25 +321,37 @@ namespace Vion.Contracts.Test.TypeRef
         [DataRow("meters/3/phases/1/mode/Eco", "goes on past the enum 'Mode'")]
         public void RefuseAWrongPathThroughEveryNesting(string path, string message)
         {
-            var exception = Assert.ThrowsExactly<InvalidTypePathException>(() => Site().ResolvePath(path.Split('/')));
+            var exception = Assert.ThrowsExactly<InvalidTypePathException>(() => TypePath.Resolve(Site(), path.Split('/')));
 
             StringAssert.Contains(exception.Message, message);
         }
 
         [TestMethod]
-        public void RefuseANullType()
+        public void RefuseANullSchema()
         {
-            Assert.ThrowsExactly<ArgumentNullException>(() => ((Vion.Contracts.TypeRef.TypeRef)null!).ResolvePath(null));
+            Assert.ThrowsExactly<ArgumentNullException>(() => TypePath.Resolve(null!, null));
         }
 
-        private static Vion.Contracts.TypeRef.TypeRef Site()
+        [TestMethod]
+        public void LeaveASchemaTheParserRefusesToTheParser()
         {
-            return TypeSchemaSerialization.FromJsonSchema(JsonNode.Parse(SiteJson)!).Type;
+            Assert.ThrowsExactly<InvalidSchemaException>(() => TypePath.Resolve(JsonNode.Parse("{\"type\":\"nope\"}")!, null));
         }
 
-        private static Vion.Contracts.TypeRef.TypeRef Meter()
+        private static JsonNode Site()
         {
-            return TypeSchemaSerialization.FromJsonSchema(JsonNode.Parse(MeterJson)!).Type;
+            return JsonNode.Parse(SiteJson)!;
+        }
+
+        private static JsonNode Meter()
+        {
+            return JsonNode.Parse(MeterJson)!;
+        }
+
+        // Cases built from the type model go through the JSON a caller would hold.
+        private static TypePathLeaf ResolveIn(Vion.Contracts.TypeRef.TypeRef type, string[]? path)
+        {
+            return TypePath.Resolve(TypeSchema.Of(type).ToJsonSchema(), path);
         }
 
         private static JsonObject At(JsonNode root, string pointer)

@@ -57,7 +57,7 @@ namespace Vion.Contracts.AotProof
                 return 1;
             }
 
-            Console.WriteLine("AOT proof passed: 10 records + 2 enums round-tripped through HwJsonContext, 6 payloads + an automation with a parameter path through EventsJsonContext, 4 paths walked by TypePath.ResolvePath.");
+            Console.WriteLine("AOT proof passed: 10 records + 2 enums round-tripped through HwJsonContext, 6 payloads + an automation with a parameter path through EventsJsonContext, 4 paths resolved by TypePath.Resolve.");
 
             return 0;
         }
@@ -167,8 +167,8 @@ namespace Vion.Contracts.AotProof
 
         private static void CheckTypePath()
         {
-            // An automation parameter as mesh receives it: the contract round-trips with its path, and the walk mesh runs
-            // on it resolves from the JSON schema the parameter carries, parsed by FromJsonSchema.
+            // An automation parameter carrying a path: the contract round-trips with it, and TypePath.Resolve resolves it
+            // in the schema the parameter carries.
             const string meter = "{\"type\":\"object\",\"title\":\"Meter\",\"additionalProperties\":false,\"properties\":{" + "\"frequency\":{\"type\":[\"number\",\"null\"]}," +
                                  "\"phases\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"title\":\"Phase\",\"additionalProperties\":false," +
                                  "\"properties\":{\"current\":{\"type\":\"number\"},\"mode\":{\"type\":\"string\",\"title\":\"Mode\",\"enum\":[\"Eco\",\"Boost\"]}}," +
@@ -195,14 +195,14 @@ namespace Vion.Contracts.AotProof
                 return;
             }
 
-            var type = TypeSchemaSerialization.FromJsonSchema(parameter.Schema!).Type;
-            CheckLeaf(type, parameter.Path, new TypePathLeaf(new PrimitiveTypeRef(PrimitiveKind.Double), false));
-            CheckLeaf(type, ["frequency"], new TypePathLeaf(new PrimitiveTypeRef(PrimitiveKind.Double), true));
-            CheckLeaf(type, ["phases", "0", "mode"], new TypePathLeaf(new EnumTypeRef("Mode", ["Eco", "Boost"]), true));
+            var schema = parameter.Schema!;
+            CheckLeaf(schema, parameter.Path, new TypePathLeaf(new PrimitiveTypeRef(PrimitiveKind.Double), false));
+            CheckLeaf(schema, ["frequency"], new TypePathLeaf(new PrimitiveTypeRef(PrimitiveKind.Double), true));
+            CheckLeaf(schema, ["phases", "0", "mode"], new TypePathLeaf(new EnumTypeRef("Mode", ["Eco", "Boost"]), true));
 
             try
             {
-                type.ResolvePath(["phases", "02", "current"]);
+                TypePath.Resolve(schema, ["phases", "02", "current"]);
                 Failures.Add("TypePath [\"phases\",\"02\",\"current\"]: resolved, expected InvalidTypePathException");
             }
             catch (InvalidTypePathException)
@@ -214,12 +214,12 @@ namespace Vion.Contracts.AotProof
             }
         }
 
-        private static void CheckLeaf(Vion.Contracts.TypeRef.TypeRef type, IReadOnlyList<string>? path, TypePathLeaf expected)
+        private static void CheckLeaf(JsonNode schema, IReadOnlyList<string>? path, TypePathLeaf expected)
         {
             var label = $"TypePath [{string.Join(",", path ?? [])}]";
             try
             {
-                var leaf = type.ResolvePath(path);
+                var leaf = TypePath.Resolve(schema, path);
                 if (leaf != expected)
                 {
                     Failures.Add($"{label}: resolved to {leaf}, expected {expected}");

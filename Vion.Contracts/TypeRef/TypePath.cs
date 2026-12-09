@@ -1,40 +1,46 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json.Nodes;
 
 namespace Vion.Contracts.TypeRef
 {
     /// <summary>
-    ///     Walks a type along a path to the leaf it names. The one place the rules of a path live, so every caller —
-    ///     cloud-api checking an automation when it is saved, mesh learning a parameter's type when it arrives — reads a
+    ///     Resolves a path in a schema to the leaf it names. The rules of a path live here only, so every caller reads a
     ///     path the same way.
     /// </summary>
     public static class TypePath
     {
         /// <summary>
-        ///     Resolves <paramref name="path" /> in <paramref name="type" /> to the leaf it names.
+        ///     Resolves <paramref name="path" /> in <paramref name="schema" /> to the leaf it names: its type, and whether
+        ///     the schema lets it be null.
         ///     <para>
-        ///         Each entry is one step down, read by what the type has at that level: at a struct, a field name exactly as
-        ///         in <see cref="StructTypeRef.Fields" />, case-sensitive; at an array, a zero-based position in ASCII digits,
-        ///         no sign, no leading zero except <c>"0"</c>. A <see cref="NullableTypeRef" /> is looked through at every
-        ///         level. The path must end on a primitive or an enum.
+        ///         Each entry is one step down, read by what the schema has at that level: at a struct, a field name exactly
+        ///         as in its <c>properties</c>, case-sensitive; at an array, a zero-based position in ASCII digits, no sign,
+        ///         no leading zero except <c>"0"</c>. Every position leads to the array's item type. A nullable level is
+        ///         looked through. The path must end on a primitive or an enum.
         ///     </para>
         /// </summary>
-        /// <param name="type">
-        ///     The type of a whole value, e.g. <see cref="TypeSchema.Type" /> as
-        ///     <see cref="TypeSchemaSerialization.FromJsonSchema" /> returns it.
+        /// <param name="schema">
+        ///     A JSON Schema 2020-12 document in the Dale profile, as
+        ///     <see cref="TypeSchemaSerialization.FromJsonSchema" /> reads it.
         /// </param>
-        /// <param name="path">The entries to walk; <c>null</c> or empty means the value as a whole.</param>
-        /// <returns>The leaf's type, unwrapped, and whether the leaf is nullable.</returns>
+        /// <param name="path">The entries to walk; <c>null</c> or empty means the schema's root.</param>
+        /// <returns>The leaf's type, unwrapped, and whether it is nullable.</returns>
+        /// <exception cref="InvalidSchemaException">The schema is not a valid Dale-profile schema.</exception>
         /// <exception cref="InvalidTypePathException">The path does not lead to a primitive or an enum.</exception>
-        public static TypePathLeaf ResolvePath(this TypeRef type, IReadOnlyList<string>? path)
+        public static TypePathLeaf Resolve(JsonNode schema, IReadOnlyList<string>? path)
         {
-            if (type is null)
+            if (schema is null)
             {
-                throw new ArgumentNullException(nameof(type));
+                throw new ArgumentNullException(nameof(schema));
             }
 
-            path ??= Array.Empty<string>();
+            return Walk(TypeSchemaSerialization.FromJsonSchema(schema).Type, path ?? Array.Empty<string>());
+        }
+
+        private static TypePathLeaf Walk(TypeRef type, IReadOnlyList<string> path)
+        {
             var current = type;
             var isNullable = false;
             for (var index = 0; index < path.Count; index++)
@@ -92,7 +98,7 @@ namespace Vion.Contracts.TypeRef
         }
 
         // A position is ASCII digits only — char.IsDigit would let other Unicode digits through — and has exactly one
-        // spelling: "2", never "02". So two paths that read the same element are always the same strings.
+        // spelling: "2", never "02".
         private static bool IsPosition(string entry)
         {
             if (entry.Length == 0)
