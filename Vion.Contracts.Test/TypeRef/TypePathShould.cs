@@ -29,6 +29,64 @@ namespace Vion.Contracts.Test.TypeRef
                                          }
                                          """;
 
+        // Every way the levels nest: a struct in a struct in a struct, an array of primitives and one of enums in a struct,
+        // an array of structs that holds another array of structs, and arrays of nullable arrays — of numbers inside a
+        // struct inside an array, and of structs at the root's field. Every field required; only the inner arrays nullable.
+        private const string SiteJson = """
+                                        {
+                                          "type": "object", "title": "Site", "additionalProperties": false,
+                                          "properties": {
+                                            "location": {
+                                              "type": "object", "title": "Location", "additionalProperties": false,
+                                              "properties": {
+                                                "address": {
+                                                  "type": "object", "title": "Address", "additionalProperties": false,
+                                                  "properties": { "city": { "type": "string" } },
+                                                  "required": ["city"]
+                                                },
+                                                "coordinates": { "type": "array", "items": { "type": "number" } }
+                                              },
+                                              "required": ["address", "coordinates"]
+                                            },
+                                            "tags": { "type": "array", "items": { "type": "string", "title": "Mode", "enum": ["Eco", "Boost"] } },
+                                            "meters": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "object", "title": "Meter", "additionalProperties": false,
+                                                "properties": {
+                                                  "id": { "type": "string", "format": "uuid" },
+                                                  "phases": {
+                                                    "type": "array",
+                                                    "items": {
+                                                      "type": "object", "title": "Phase", "additionalProperties": false,
+                                                      "properties": {
+                                                        "current": { "type": "number" },
+                                                        "mode": { "type": "string", "title": "Mode", "enum": ["Eco", "Boost"] }
+                                                      },
+                                                      "required": ["current", "mode"]
+                                                    }
+                                                  },
+                                                  "readings": { "type": "array", "items": { "type": ["array", "null"], "items": { "type": "number" } } }
+                                                },
+                                                "required": ["id", "phases", "readings"]
+                                              }
+                                            },
+                                            "grid": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": ["array", "null"],
+                                                "items": {
+                                                  "type": "object", "title": "Cell", "additionalProperties": false,
+                                                  "properties": { "load": { "type": "integer", "format": "int32" } },
+                                                  "required": ["load"]
+                                                }
+                                              }
+                                            }
+                                          },
+                                          "required": ["location", "tags", "meters", "grid"]
+                                        }
+                                        """;
+
         private static readonly PrimitiveTypeRef Number = new(PrimitiveKind.Double);
 
         private static readonly EnumTypeRef Mode = new("Mode", ["Eco", "Boost"]);
@@ -237,9 +295,49 @@ namespace Vion.Contracts.Test.TypeRef
         }
 
         [TestMethod]
+        [DataRow("location/address/city", "String", false, DisplayName = "struct > struct > struct > leaf")]
+        [DataRow("location/coordinates/1", "Double", false, DisplayName = "struct > struct > array > leaf")]
+        [DataRow("tags/4", "Mode", false, DisplayName = "struct > array of enums")]
+        [DataRow("meters/0/id", "Guid", false, DisplayName = "struct > array > struct > leaf")]
+        [DataRow("meters/3/phases/1/current", "Double", false, DisplayName = "array > struct > array > struct > leaf")]
+        [DataRow("meters/3/phases/1/mode", "Mode", false, DisplayName = "array > struct > array > struct > enum")]
+        [DataRow("meters/0/readings/2/5", "Double", true, DisplayName = "array > struct > array > nullable array > leaf")]
+        [DataRow("grid/1/2/load", "Int", true, DisplayName = "array > nullable array > struct > leaf")]
+        public void ResolveThroughEveryNesting(string path, string leaf, bool nullable)
+        {
+            var expected = leaf == "Mode" ? Mode : (Vion.Contracts.TypeRef.TypeRef)new PrimitiveTypeRef(Enum.Parse<PrimitiveKind>(leaf));
+
+            Assert.AreEqual(new TypePathLeaf(expected, nullable), Site().ResolvePath(path.Split('/')));
+        }
+
+        [TestMethod]
+        [DataRow("location/address", "ends on the struct 'Address'")]
+        [DataRow("location/coordinates", "ends on an array")]
+        [DataRow("meters/3/phases/1", "ends on the struct 'Phase'")]
+        [DataRow("meters/0/readings/2", "ends on an array")]
+        [DataRow("grid/1", "ends on an array")]
+        [DataRow("location/address/town", "'town' at index 2 of path")]
+        [DataRow("meters/3/phases/1/curent", "'curent' at index 4 of path")]
+        [DataRow("meters/0/phases/x/current", "'x' at index 3 of path")]
+        [DataRow("grid/1/load", "'load' at index 2 of path")]
+        [DataRow("location/coordinates/1/x", "goes on past the primitive Double")]
+        [DataRow("meters/3/phases/1/mode/Eco", "goes on past the enum 'Mode'")]
+        public void RefuseAWrongPathThroughEveryNesting(string path, string message)
+        {
+            var exception = Assert.ThrowsExactly<InvalidTypePathException>(() => Site().ResolvePath(path.Split('/')));
+
+            StringAssert.Contains(exception.Message, message);
+        }
+
+        [TestMethod]
         public void RefuseANullType()
         {
             Assert.ThrowsExactly<ArgumentNullException>(() => ((Vion.Contracts.TypeRef.TypeRef)null!).ResolvePath(null));
+        }
+
+        private static Vion.Contracts.TypeRef.TypeRef Site()
+        {
+            return TypeSchemaSerialization.FromJsonSchema(JsonNode.Parse(SiteJson)!).Type;
         }
 
         private static Vion.Contracts.TypeRef.TypeRef Meter()
