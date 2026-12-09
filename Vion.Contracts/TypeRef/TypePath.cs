@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
 using System.Text.Json.Nodes;
@@ -13,8 +14,8 @@ namespace Vion.Contracts.TypeRef
     public static class TypePath
     {
         /// <summary>
-        ///     Resolves <paramref name="path" /> in <paramref name="schema" /> to the leaf it names: its type, and whether
-        ///     the schema lets it be null.
+        ///     Resolves <paramref name="path" /> in <paramref name="schema" /> to the leaf it names: its type, whether the
+        ///     schema lets it be null, and the steps the path takes, each with what the schema allows at it.
         ///     <para>
         ///         Each entry is one step down, read by what the schema has at that level: at a struct, a field name exactly
         ///         as in its <c>properties</c>, case-sensitive; at an array, a zero-based position in ASCII digits, no sign,
@@ -26,7 +27,10 @@ namespace Vion.Contracts.TypeRef
         ///     A JSON Schema 2020-12 document that <see cref="TypeSchemaSerialization.FromJsonSchema" /> accepts.
         /// </param>
         /// <param name="path">The entries to walk; <c>null</c> or empty means the schema's root.</param>
-        /// <returns>The leaf's type, unwrapped, and whether it is nullable.</returns>
+        /// <returns>
+        ///     The leaf's type, unwrapped; whether it is nullable; whether the root is nullable; and one step per entry, in
+        ///     order.
+        /// </returns>
         /// <exception cref="InvalidSchemaException"><see cref="TypeSchemaSerialization.FromJsonSchema" /> refuses the schema.</exception>
         /// <exception cref="InvalidTypePathException">The path does not lead to a primitive or an enum.</exception>
         public static TypePathLeaf Resolve(JsonNode schema, IReadOnlyList<string>? path)
@@ -41,36 +45,37 @@ namespace Vion.Contracts.TypeRef
 
         private static TypePathLeaf Walk(TypeRef type, IReadOnlyList<string> path)
         {
-            var current = type;
-            var isNullable = false;
+            var (current, isRootNullable) = Unwrap(type);
+            var steps = ImmutableArray.CreateBuilder<TypePathStep>(path.Count);
             for (var index = 0; index < path.Count; index++)
             {
-                (current, isNullable) = Unwrap(current, isNullable);
                 var entry = path[index];
                 if (entry is null)
                 {
                     throw new InvalidTypePathException($"The entry at index {index} of path {Format(path)} is null.");
                 }
 
+                bool isNullable;
                 switch (current)
                 {
                     case StructTypeRef structType:
                         var field = structType.Fields.FirstOrDefault(candidate => string.Equals(candidate.Name, entry, StringComparison.Ordinal)) ??
                                     throw EntryException(path, index, $"is not a field of struct '{structType.Title}'; its fields are {FieldNames(structType)}");
 
-                        isNullable |= !structType.Required.Contains(entry, StringComparer.Ordinal);
-                        current = field.Type;
+                        (current, isNullable) = Unwrap(field.Type);
+                        steps.Add(new TypePathFieldStep(entry, structType.Required.Contains(entry, StringComparer.Ordinal), isNullable));
                         break;
 
                     case ArrayTypeRef arrayType:
-                        if (!IsPosition(entry))
+                        if (!TryParsePosition(entry, out var position))
                         {
                             throw EntryException(path,
                                                  index,
                                                  $"is not a position into an array: a position is a zero-based index in digits, without sign, spaces or leading zeros, at most {int.MaxValue}");
                         }
 
-                        current = arrayType.Items;
+                        (current, isNullable) = Unwrap(arrayType.Items);
+                        steps.Add(new TypePathPositionStep(position, isNullable));
                         break;
 
                     default:
@@ -78,18 +83,18 @@ namespace Vion.Contracts.TypeRef
                 }
             }
 
-            (current, isNullable) = Unwrap(current, isNullable);
-
             return current switch
             {
-                PrimitiveTypeRef or EnumTypeRef => new TypePathLeaf(current, isNullable),
+                PrimitiveTypeRef or EnumTypeRef => new TypePathLeaf(current, isRootNullable, steps.ToImmutable()),
                 _ => throw new
                          InvalidTypePathException($"{(path.Count == 0 ? "The empty path" : $"Path {Format(path)}")} ends on {Describe(current)}; a path must end on a primitive or an enum."),
             };
         }
 
-        private static (TypeRef, bool) Unwrap(TypeRef type, bool isNullable)
+        // A level is nullable when it is wrapped in a NullableTypeRef; the wrappers are looked through to the type below.
+        private static (TypeRef Type, bool IsNullable) Unwrap(TypeRef type)
         {
+            var isNullable = false;
             while (type is NullableTypeRef nullable)
             {
                 type = nullable.Inner;
@@ -101,8 +106,9 @@ namespace Vion.Contracts.TypeRef
 
         // A position is ASCII digits only — char.IsDigit would let other Unicode digits through — has exactly one
         // spelling: "2", never "02" — and is at most int.MaxValue, the largest index an array or list can have.
-        private static bool IsPosition(string entry)
+        private static bool TryParsePosition(string entry, out int position)
         {
+            position = 0;
             if (entry.Length == 0)
             {
                 return false;
@@ -122,7 +128,7 @@ namespace Vion.Contracts.TypeRef
                 }
             }
 
-            return int.TryParse(entry, NumberStyles.None, CultureInfo.InvariantCulture, out _);
+            return int.TryParse(entry, NumberStyles.None, CultureInfo.InvariantCulture, out position);
         }
 
         private static InvalidTypePathException EntryException(IReadOnlyList<string> path, int index, string fault)

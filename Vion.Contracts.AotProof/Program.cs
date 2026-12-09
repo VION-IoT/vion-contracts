@@ -195,10 +195,20 @@ namespace Vion.Contracts.AotProof
                 return;
             }
 
+            // The comparison reads the steps too: TypePathLeaf compares them element by element.
             var schema = parameter.Schema!;
-            CheckLeaf(schema, parameter.Path, new TypePathLeaf(new PrimitiveTypeRef(PrimitiveKind.Double), false));
-            CheckLeaf(schema, ["frequency"], new TypePathLeaf(new PrimitiveTypeRef(PrimitiveKind.Double), true));
-            CheckLeaf(schema, ["phases", "0", "mode"], new TypePathLeaf(new EnumTypeRef("Mode", ["Eco", "Boost"]), true));
+            var number = new PrimitiveTypeRef(PrimitiveKind.Double);
+            CheckLeaf(schema,
+                      parameter.Path,
+                      new TypePathLeaf(number,
+                                       false,
+                                       [new TypePathFieldStep("phases", true, false), new TypePathPositionStep(2, false), new TypePathFieldStep("current", true, false)]));
+            CheckLeaf(schema, ["frequency"], new TypePathLeaf(number, false, [new TypePathFieldStep("frequency", true, true)]));
+            CheckLeaf(schema,
+                      ["phases", "0", "mode"],
+                      new TypePathLeaf(new EnumTypeRef("Mode", ["Eco", "Boost"]),
+                                       false,
+                                       [new TypePathFieldStep("phases", true, false), new TypePathPositionStep(0, false), new TypePathFieldStep("mode", false, false)]));
 
             try
             {
