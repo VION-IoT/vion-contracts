@@ -13,6 +13,7 @@ using Vion.Contracts.Hw.Ao;
 using Vion.Contracts.Hw.Di;
 using Vion.Contracts.Hw.Do;
 using Vion.Contracts.Hw.Modbus;
+using Vion.Contracts.TypeRef;
 
 namespace Vion.Contracts.AotProof
 {
@@ -43,6 +44,7 @@ namespace Vion.Contracts.AotProof
             CheckModbusPayloads();
             CheckEnums();
             CheckEventsPayloads();
+            CheckTypePath();
 
             if (Failures.Count > 0)
             {
@@ -55,7 +57,7 @@ namespace Vion.Contracts.AotProof
                 return 1;
             }
 
-            Console.WriteLine("AOT proof passed: 10 records + 2 enums round-tripped through HwJsonContext, 6 payloads through EventsJsonContext.");
+            Console.WriteLine("AOT proof passed: 10 records + 2 enums round-tripped through HwJsonContext, 6 payloads + an automation with a parameter path through EventsJsonContext, 4 paths walked by TypePath.ResolvePath.");
 
             return 0;
         }
@@ -161,6 +163,72 @@ namespace Vion.Contracts.AotProof
                   "{\"automationId\":\"6f9619ff-8b86-d011-b42d-00c04fc964ff\",\"identifier\":\"overTemperature\",\"alarmParameters\":[{\"name\":\"temperature\",\"value\":81.5},{\"name\":\"active\",\"value\":true}]}",
                   (left, right) => left.AutomationId == right.AutomationId && left.Identifier == right.Identifier && left.AlarmParameters!.Select(parameter => parameter.Name)
                                        .SequenceEqual(right.AlarmParameters!.Select(parameter => parameter.Name)));
+        }
+
+        private static void CheckTypePath()
+        {
+            // An automation parameter as mesh receives it: the contract round-trips with its path, and the walk mesh runs
+            // on it resolves from the JSON schema the parameter carries, parsed by FromJsonSchema.
+            const string meter = "{\"type\":\"object\",\"title\":\"Meter\",\"additionalProperties\":false,\"properties\":{" + "\"frequency\":{\"type\":[\"number\",\"null\"]}," +
+                                 "\"phases\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"title\":\"Phase\",\"additionalProperties\":false," +
+                                 "\"properties\":{\"current\":{\"type\":\"number\"},\"mode\":{\"type\":\"string\",\"title\":\"Mode\",\"enum\":[\"Eco\",\"Boost\"]}}," +
+                                 "\"required\":[\"current\"]}}},\"required\":[\"frequency\",\"phases\"]}";
+            var payloadJson = "{\"automation\":{\"onActivate\":{\"actions\":[]},\"id\":\"6f9619ff-8b86-d011-b42d-00c04fc964ff\",\"name\":\"n\"," +
+                              "\"automationType\":\"Rule\",\"triggerType\":\"Condition\",\"conditionConfig\":{\"expression\":\"c > 1\",\"parameters\":[" +
+                              $"{{\"name\":\"c\",\"identifier\":\"a.b.c.meter\",\"type\":\"Property\",\"schema\":{meter},\"path\":[\"phases\",\"2\",\"current\"]}}]}}}}}}";
+
+            Events.CloudToMesh.Automations.Automation.Condition.Parameter parameter;
+            try
+            {
+                var payload = JsonSerializer.Deserialize(payloadJson, EventsJsonContext.Default.UpsertAutomationPayload)!;
+                parameter = payload.Automation.ConditionConfig!.Parameters.Single();
+                var rewritten = JsonSerializer.Serialize(payload, EventsJsonContext.Default.UpsertAutomationPayload);
+                if (!rewritten.Contains("\"path\":[\"phases\",\"2\",\"current\"]", StringComparison.Ordinal))
+                {
+                    Failures.Add($"UpsertAutomationPayload: path not written back in {rewritten}");
+                }
+            }
+            catch (Exception exception)
+            {
+                Failures.Add($"UpsertAutomationPayload with a path threw {exception.GetType().Name}: {exception.Message}");
+
+                return;
+            }
+
+            var type = TypeSchemaSerialization.FromJsonSchema(parameter.Schema!).Type;
+            CheckLeaf(type, parameter.Path, new TypePathLeaf(new PrimitiveTypeRef(PrimitiveKind.Double), false));
+            CheckLeaf(type, ["frequency"], new TypePathLeaf(new PrimitiveTypeRef(PrimitiveKind.Double), true));
+            CheckLeaf(type, ["phases", "0", "mode"], new TypePathLeaf(new EnumTypeRef("Mode", ["Eco", "Boost"]), true));
+
+            try
+            {
+                type.ResolvePath(["phases", "02", "current"]);
+                Failures.Add("TypePath [\"phases\",\"02\",\"current\"]: resolved, expected InvalidTypePathException");
+            }
+            catch (InvalidTypePathException)
+            {
+            }
+            catch (Exception exception)
+            {
+                Failures.Add($"TypePath [\"phases\",\"02\",\"current\"]: threw {exception.GetType().Name}, expected InvalidTypePathException");
+            }
+        }
+
+        private static void CheckLeaf(Vion.Contracts.TypeRef.TypeRef type, IReadOnlyList<string>? path, TypePathLeaf expected)
+        {
+            var label = $"TypePath [{string.Join(",", path ?? [])}]";
+            try
+            {
+                var leaf = type.ResolvePath(path);
+                if (leaf != expected)
+                {
+                    Failures.Add($"{label}: resolved to {leaf}, expected {expected}");
+                }
+            }
+            catch (Exception exception)
+            {
+                Failures.Add($"{label}: threw {exception.GetType().Name}: {exception.Message}");
+            }
         }
 
         private static void CheckEnumMember<TEnum>(TEnum member, JsonTypeInfo<TEnum> typeInfo)

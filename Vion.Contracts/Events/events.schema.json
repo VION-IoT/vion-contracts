@@ -176,7 +176,19 @@
         "type": {
           "$ref": "#/$defs/CloudToMesh.Automations.ParameterType"
         },
-        "schema": true
+        "schema": true,
+        "path": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
       },
       "required": [
         "name",

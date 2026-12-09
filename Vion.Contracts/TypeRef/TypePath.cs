@@ -1,0 +1,141 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Vion.Contracts.TypeRef
+{
+    /// <summary>
+    ///     Walks a type along a path to the leaf it names. The one place the rules of a path live, so every caller —
+    ///     cloud-api checking an automation when it is saved, mesh learning a parameter's type when it arrives — reads a
+    ///     path the same way.
+    /// </summary>
+    public static class TypePath
+    {
+        /// <summary>
+        ///     Resolves <paramref name="path" /> in <paramref name="type" /> to the leaf it names.
+        ///     <para>
+        ///         Each entry is one step down, read by what the type has at that level: at a struct, a field name exactly as
+        ///         in <see cref="StructTypeRef.Fields" />, case-sensitive; at an array, a zero-based position in ASCII digits,
+        ///         no sign, no leading zero except <c>"0"</c>. A <see cref="NullableTypeRef" /> is looked through at every
+        ///         level. The path must end on a primitive or an enum.
+        ///     </para>
+        /// </summary>
+        /// <param name="type">
+        ///     The type of a whole value, e.g. <see cref="TypeSchema.Type" /> as
+        ///     <see cref="TypeSchemaSerialization.FromJsonSchema" /> returns it.
+        /// </param>
+        /// <param name="path">The entries to walk; <c>null</c> or empty means the value as a whole.</param>
+        /// <returns>The leaf's type, unwrapped, and whether the leaf is nullable.</returns>
+        /// <exception cref="InvalidTypePathException">The path does not lead to a primitive or an enum.</exception>
+        public static TypePathLeaf ResolvePath(this TypeRef type, IReadOnlyList<string>? path)
+        {
+            if (type is null)
+            {
+                throw new ArgumentNullException(nameof(type));
+            }
+
+            path ??= Array.Empty<string>();
+            var current = type;
+            var isNullable = false;
+            for (var index = 0; index < path.Count; index++)
+            {
+                (current, isNullable) = Unwrap(current, isNullable);
+                var entry = path[index];
+                if (entry is null)
+                {
+                    throw new InvalidTypePathException($"The entry at index {index} of path {Format(path)} is null.");
+                }
+
+                switch (current)
+                {
+                    case StructTypeRef structType:
+                        var field = structType.Fields.FirstOrDefault(candidate => string.Equals(candidate.Name, entry, StringComparison.Ordinal)) ??
+                                    throw EntryException(path, index, $"is not a field of struct '{structType.Title}'; its fields are {FieldNames(structType)}");
+
+                        isNullable |= !structType.Required.Contains(entry, StringComparer.Ordinal);
+                        current = field.Type;
+                        break;
+
+                    case ArrayTypeRef arrayType:
+                        if (!IsPosition(entry))
+                        {
+                            throw EntryException(path, index, "is not a position into an array: a position is a zero-based index in digits, without sign, spaces or leading zeros");
+                        }
+
+                        current = arrayType.Items;
+                        break;
+
+                    default:
+                        throw EntryException(path, index, $"goes on past {Describe(current)}, which has nothing below it");
+                }
+            }
+
+            (current, isNullable) = Unwrap(current, isNullable);
+
+            return current switch
+            {
+                PrimitiveTypeRef or EnumTypeRef => new TypePathLeaf(current, isNullable),
+                _ => throw new
+                         InvalidTypePathException($"{(path.Count == 0 ? "The empty path" : $"Path {Format(path)}")} ends on {Describe(current)}; a path must end on a primitive or an enum."),
+            };
+        }
+
+        private static (TypeRef, bool) Unwrap(TypeRef type, bool isNullable)
+        {
+            while (type is NullableTypeRef nullable)
+            {
+                type = nullable.Inner;
+                isNullable = true;
+            }
+
+            return (type, isNullable);
+        }
+
+        // Digits only — char.IsDigit would let other Unicode digits through — and no leading zero except "0" itself, so
+        // each position has exactly one spelling.
+        private static bool IsPosition(string entry)
+        {
+            if (entry.Length == 0 || (entry.Length > 1 && entry[0] == '0'))
+            {
+                return false;
+            }
+
+            foreach (var character in entry)
+            {
+                if (character is < '0' or > '9')
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static InvalidTypePathException EntryException(IReadOnlyList<string> path, int index, string fault)
+        {
+            return new InvalidTypePathException($"The entry '{path[index]}' at index {index} of path {Format(path)} {fault}.");
+        }
+
+        private static string FieldNames(StructTypeRef structType)
+        {
+            return string.Join(", ", structType.Fields.Select(field => $"'{field.Name}'"));
+        }
+
+        private static string Describe(TypeRef type)
+        {
+            return type switch
+            {
+                PrimitiveTypeRef primitive => $"the primitive {primitive.Kind}",
+                EnumTypeRef enumType => $"the enum '{enumType.Title}'",
+                StructTypeRef structType => $"the struct '{structType.Title}'",
+                ArrayTypeRef => "an array",
+                _ => type.GetType().Name,
+            };
+        }
+
+        private static string Format(IReadOnlyList<string> path)
+        {
+            return $"[{string.Join(",", path.Select(entry => entry is null ? "null" : $"\"{entry}\""))}]";
+        }
+    }
+}

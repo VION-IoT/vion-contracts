@@ -43,6 +43,14 @@ namespace Vion.Contracts.Events.CloudToMesh.Automations
                 ///     Required for <see cref="ParameterType.Property" /> and <see cref="ParameterType.MeasuringPoint" /> parameters.
                 /// </summary>
                 public JsonNode? Schema { get; set; }
+
+                /// <summary>
+                ///     The leaf of the state value at <see cref="Identifier" /> this parameter reads, one entry per step down:
+                ///     at a struct a field name, at an array a zero-based position. Absent or empty means the state value
+                ///     as a whole. <see cref="Schema" /> stays the schema of the whole state value;
+                ///     <see cref="Vion.Contracts.TypeRef.TypePath.ResolvePath" /> tells what the path leads to in it.
+                /// </summary>
+                public List<string>? Path { get; set; }
             }
         }
 
