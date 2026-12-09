@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text.Json.Nodes;
 
@@ -17,8 +18,8 @@ namespace Vion.Contracts.TypeRef
         ///     <para>
         ///         Each entry is one step down, read by what the schema has at that level: at a struct, a field name exactly
         ///         as in its <c>properties</c>, case-sensitive; at an array, a zero-based position in ASCII digits, no sign,
-        ///         no leading zero except <c>"0"</c>. Every position leads to the array's item type. A nullable level is
-        ///         looked through. The path must end on a primitive or an enum.
+        ///         no leading zero except <c>"0"</c>, at most <see cref="int.MaxValue" />. Every position leads to the
+        ///         array's item type. A nullable level is looked through. The path must end on a primitive or an enum.
         ///     </para>
         /// </summary>
         /// <param name="schema">
@@ -64,7 +65,9 @@ namespace Vion.Contracts.TypeRef
                     case ArrayTypeRef arrayType:
                         if (!IsPosition(entry))
                         {
-                            throw EntryException(path, index, "is not a position into an array: a position is a zero-based index in digits, without sign, spaces or leading zeros");
+                            throw EntryException(path,
+                                                 index,
+                                                 $"is not a position into an array: a position is a zero-based index in digits, without sign, spaces or leading zeros, at most {int.MaxValue}");
                         }
 
                         current = arrayType.Items;
@@ -96,8 +99,8 @@ namespace Vion.Contracts.TypeRef
             return (type, isNullable);
         }
 
-        // A position is ASCII digits only — char.IsDigit would let other Unicode digits through — and has exactly one
-        // spelling: "2", never "02".
+        // A position is ASCII digits only — char.IsDigit would let other Unicode digits through — has exactly one
+        // spelling: "2", never "02" — and is at most int.MaxValue, the largest index an array or list can have.
         private static bool IsPosition(string entry)
         {
             if (entry.Length == 0)
@@ -119,7 +122,7 @@ namespace Vion.Contracts.TypeRef
                 }
             }
 
-            return true;
+            return int.TryParse(entry, NumberStyles.None, CultureInfo.InvariantCulture, out _);
         }
 
         private static InvalidTypePathException EntryException(IReadOnlyList<string> path, int index, string fault)

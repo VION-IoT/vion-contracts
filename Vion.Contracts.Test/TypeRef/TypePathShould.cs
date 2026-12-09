@@ -140,6 +140,12 @@ namespace Vion.Contracts.Test.TypeRef
         }
 
         [TestMethod]
+        public void ResolveTheLargestPosition()
+        {
+            Assert.AreEqual(new TypePathLeaf(Number, false), TypePath.Resolve(Meter(), ["phases", "2147483647", "voltage"]));
+        }
+
+        [TestMethod]
         public void RefuseAFieldNotInTheStructNamingIt()
         {
             var exception = Assert.ThrowsExactly<InvalidTypePathException>(() => TypePath.Resolve(Meter(), ["phases", "2", "curent"]));
@@ -166,6 +172,8 @@ namespace Vion.Contracts.Test.TypeRef
         [DataRow("2 ")]
         [DataRow("")]
         [DataRow("1.0")]
+        [DataRow("2147483648")] // int.MaxValue + 1: no array or list has an index this large
+        [DataRow("99999999999")]
         [DataRow("٢")] // ARABIC-INDIC DIGIT TWO: a digit to char.IsDigit, not to a position
         public void RefuseAnEntryThatIsNotAPositionAtAnArray(string entry)
         {
