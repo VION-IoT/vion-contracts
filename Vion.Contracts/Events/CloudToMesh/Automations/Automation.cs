@@ -46,10 +46,11 @@ namespace Vion.Contracts.Events.CloudToMesh.Automations
                 public JsonNode? Schema { get; set; }
 
                 /// <summary>
-                ///     Where in the value of the property or measuring point <see cref="Identifier" /> names this parameter
-                ///     reads, one entry per step down: at a struct a field name, at an array a zero-based position. Absent
-                ///     or empty means the value as a whole. <see cref="Schema" /> stays the schema of the whole value;
-                ///     <see cref="Vion.Contracts.TypeRef.TypePath.ResolvePath" /> tells what the path leads to in it.
+                ///     The part of the value this parameter reads. <see cref="Identifier" /> names a property or measuring
+                ///     point; the path goes down into its value, one entry per step: a field name at a struct, a zero-based
+                ///     position at an array. Null or empty means the whole value.
+                ///     <see cref="Vion.Contracts.TypeRef.TypePath.ResolvePath" /> tells what a path leads to in
+                ///     <see cref="Schema" />.
                 /// </summary>
                 public List<string>? Path { get; set; }
             }
