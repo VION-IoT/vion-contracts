@@ -91,11 +91,17 @@ namespace Vion.Contracts.TypeRef
             return (type, isNullable);
         }
 
-        // Digits only — char.IsDigit would let other Unicode digits through — and no leading zero except "0" itself, so
-        // each position has exactly one spelling.
+        // A position is ASCII digits only — char.IsDigit would let other Unicode digits through — and has exactly one
+        // spelling: "2", never "02". So two paths that read the same element are always the same strings.
         private static bool IsPosition(string entry)
         {
-            if (entry.Length == 0 || (entry.Length > 1 && entry[0] == '0'))
+            if (entry.Length == 0)
+            {
+                return false;
+            }
+
+            // A zero followed by more digits ("02", "00") is a leading zero; "0" alone and "10" are positions.
+            if (entry.Length > 1 && entry.StartsWith('0'))
             {
                 return false;
             }
