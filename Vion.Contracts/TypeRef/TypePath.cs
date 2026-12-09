@@ -22,12 +22,11 @@ namespace Vion.Contracts.TypeRef
         ///     </para>
         /// </summary>
         /// <param name="schema">
-        ///     A JSON Schema 2020-12 document in the Dale profile, as
-        ///     <see cref="TypeSchemaSerialization.FromJsonSchema" /> reads it.
+        ///     A JSON Schema 2020-12 document that <see cref="TypeSchemaSerialization.FromJsonSchema" /> accepts.
         /// </param>
         /// <param name="path">The entries to walk; <c>null</c> or empty means the schema's root.</param>
         /// <returns>The leaf's type, unwrapped, and whether it is nullable.</returns>
-        /// <exception cref="InvalidSchemaException">The schema is not a valid Dale-profile schema.</exception>
+        /// <exception cref="InvalidSchemaException"><see cref="TypeSchemaSerialization.FromJsonSchema" /> refuses the schema.</exception>
         /// <exception cref="InvalidTypePathException">The path does not lead to a primitive or an enum.</exception>
         public static TypePathLeaf Resolve(JsonNode schema, IReadOnlyList<string>? path)
         {
