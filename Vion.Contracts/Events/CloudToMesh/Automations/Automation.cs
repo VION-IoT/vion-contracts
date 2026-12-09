@@ -39,15 +39,16 @@ namespace Vion.Contracts.Events.CloudToMesh.Automations
                 public ParameterType Type { get; set; }
 
                 /// <summary>
-                ///     JSON Schema 2020-12 (Dale profile) describing the referenced state value.
+                ///     JSON Schema 2020-12 (Dale profile) describing the whole value of the property or measuring point
+                ///     <see cref="Identifier" /> names.
                 ///     Required for <see cref="ParameterType.Property" /> and <see cref="ParameterType.MeasuringPoint" /> parameters.
                 /// </summary>
                 public JsonNode? Schema { get; set; }
 
                 /// <summary>
-                ///     The leaf of the state value at <see cref="Identifier" /> this parameter reads, one entry per step down:
-                ///     at a struct a field name, at an array a zero-based position. Absent or empty means the state value
-                ///     as a whole. <see cref="Schema" /> stays the schema of the whole state value;
+                ///     Where in the value of the property or measuring point <see cref="Identifier" /> names this parameter
+                ///     reads, one entry per step down: at a struct a field name, at an array a zero-based position. Absent
+                ///     or empty means the value as a whole. <see cref="Schema" /> stays the schema of the whole value;
                 ///     <see cref="Vion.Contracts.TypeRef.TypePath.ResolvePath" /> tells what the path leads to in it.
                 /// </summary>
                 public List<string>? Path { get; set; }
