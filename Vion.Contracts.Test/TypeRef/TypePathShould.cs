@@ -460,6 +460,14 @@ namespace Vion.Contracts.Test.TypeRef
             Assert.ThrowsExactly<InvalidSchemaException>(() => TypePath.Resolve(JsonNode.Parse("{\"type\":\"nope\"}")!, null));
         }
 
+        [TestMethod]
+        [DataRow("{\"type\":\"string\",\"title\":5}")]
+        [DataRow("{\"type\":\"object\",\"title\":\"T\",\"properties\":{},\"required\":[null]}")]
+        public void LeaveASchemaWithAKeywordOfTheWrongJsonTypeToTheParser(string schemaJson)
+        {
+            Assert.ThrowsExactly<InvalidSchemaException>(() => TypePath.Resolve(JsonNode.Parse(schemaJson)!, null));
+        }
+
         private static JsonNode Site()
         {
             return JsonNode.Parse(SiteJson)!;
