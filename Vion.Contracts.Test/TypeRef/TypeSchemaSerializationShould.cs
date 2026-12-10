@@ -684,5 +684,123 @@ namespace Vion.Contracts.Test.TypeRef
             var json = JsonNode.Parse("{\"type\":\"number\",\"format\":\"double\",\"x-kind\":\"bogus\"}")!;
             Assert.Throws<InvalidSchemaException>(() => TypeSchemaSerialization.FromJsonSchema(json));
         }
+
+        // ── Keywords of the wrong JSON type ────────────────────────────────────────────────────────
+
+        [TestMethod]
+        [DataRow("{\"type\":[5,\"null\"]}", "type")]
+        [DataRow("{\"type\":[\"null\",{}]}", "type")]
+        [DataRow("{\"type\":[[\"string\"],\"null\"]}", "type")]
+        [DataRow("{\"type\":\"string\",\"title\":5}", "title")]
+        [DataRow("{\"type\":\"string\",\"title\":{}}", "title")]
+        [DataRow("{\"type\":\"object\",\"title\":[\"T\"],\"properties\":{},\"required\":[]}", "title")]
+        [DataRow("{\"type\":\"string\",\"title\":true,\"enum\":[\"A\"]}", "title")]
+        [DataRow("{\"type\":\"string\",\"description\":5}", "description")]
+        [DataRow("{\"type\":\"number\",\"x-unit\":5}", "x-unit")]
+        [DataRow("{\"type\":\"number\",\"minimum\":\"0\"}", "minimum")]
+        [DataRow("{\"type\":\"number\",\"minimum\":{}}", "minimum")]
+        [DataRow("{\"type\":\"number\",\"maximum\":true}", "maximum")]
+        [DataRow("{\"type\":\"string\",\"readOnly\":\"true\"}", "readOnly")]
+        [DataRow("{\"type\":\"string\",\"readOnly\":1}", "readOnly")]
+        [DataRow("{\"type\":\"string\",\"writeOnly\":[]}", "writeOnly")]
+        [DataRow("{\"type\":\"number\",\"x-kind\":5}", "x-kind")]
+        [DataRow("{\"type\":\"string\",\"format\":5}", "format")]
+        [DataRow("{\"type\":\"integer\",\"format\":32}", "format")]
+        [DataRow("{\"type\":\"number\",\"format\":{}}", "format")]
+        [DataRow("{\"type\":\"string\",\"title\":\"E\",\"enum\":[\"A\",{}]}", "enum")]
+        [DataRow("{\"type\":\"string\",\"title\":\"E\",\"enum\":[[\"A\"]]}", "enum")]
+        [DataRow("{\"type\":\"object\",\"title\":\"T\",\"properties\":{},\"required\":[null]}", "required")]
+        [DataRow("{\"type\":\"object\",\"title\":\"T\",\"properties\":{},\"required\":[5]}", "required")]
+        [DataRow("{\"type\":\"object\",\"title\":\"T\",\"properties\":{},\"required\":[{}]}", "required")]
+        [DataRow("{\"type\":\"object\",\"title\":\"T\",\"properties\":{\"a\":{\"type\":\"string\",\"title\":5}},\"required\":[]}", "title")]
+        [DataRow("{\"type\":\"array\",\"items\":{\"type\":\"number\",\"minimum\":\"0\"}}", "minimum")]
+        public void RefuseKeywordOfWrongJsonTypeWithInvalidSchemaExceptionNamingIt(string schemaJson, string keyword)
+        {
+            var node = JsonNode.Parse(schemaJson)!;
+            var ex = Assert.ThrowsExactly<InvalidSchemaException>(() => TypeSchemaSerialization.FromJsonSchema(node));
+            StringAssert.Contains(ex.Message, keyword, StringComparison.OrdinalIgnoreCase);
+        }
+
+        [TestMethod]
+        [DataRow("{\"type\":\"string\",\"type\":\"number\"}", "Duplicate keyword in schema: 'type'")]
+        [DataRow("{\"type\":\"array\",\"items\":{\"type\":\"string\",\"title\":\"A\",\"title\":\"B\"}}", "Duplicate keyword in schema: 'title'")]
+        [DataRow("{\"type\":\"object\",\"title\":\"T\",\"properties\":{\"a\":{\"type\":\"string\"},\"a\":{\"type\":\"number\"}},\"required\":[]}",
+                 "Duplicate property in 'properties': 'a'")]
+        public void RefuseDuplicateKeyWithInvalidSchemaExceptionNamingIt(string schemaJson, string message)
+        {
+            // JsonNode.Parse accepts the duplicate; JsonObject throws ArgumentException on first access to it.
+            var node = JsonNode.Parse(schemaJson)!;
+            var ex = Assert.ThrowsExactly<InvalidSchemaException>(() => TypeSchemaSerialization.FromJsonSchema(node));
+            Assert.AreEqual(message, ex.Message);
+        }
+
+        [TestMethod]
+        public void RefuseKeywordBuiltAsValueOfWrongClrType()
+        {
+            // A node built in code rather than parsed carries its CLR type: an int is not readable as a double.
+            var node = new JsonObject { ["type"] = "number", ["minimum"] = JsonValue.Create(5) };
+            var ex = Assert.ThrowsExactly<InvalidSchemaException>(() => TypeSchemaSerialization.FromJsonSchema(node));
+            StringAssert.Contains(ex.Message, "minimum");
+        }
+
+        [TestMethod]
+        public void KeepTheMessagesOfRefusalsItAlreadyMade()
+        {
+            AssertRefusal("[]", "Schema must be a JSON object");
+            AssertRefusal("{\"type\":\"string\",\"pattern\":\"x\"}", "Disallowed keyword in Dale profile: 'pattern'");
+            AssertRefusal("{\"title\":\"X\"}", "Missing 'type' keyword");
+            AssertRefusal("{\"type\":5}", "Unsupported 'type' shape; allowed: string or [X, \"null\"]");
+            AssertRefusal("{\"type\":[\"string\",\"number\"]}", "Unsupported 'type' shape; allowed: string or [X, \"null\"]");
+            AssertRefusal("{\"type\":\"bogus\"}", "Unknown type: 'bogus'");
+            AssertRefusal("{\"type\":\"number\",\"x-kind\":\"bogus\"}", "Unknown x-kind value: 'bogus'");
+            AssertRefusal("{\"type\":\"integer\",\"format\":\"int8\"}", "Unsupported integer format: 'int8'");
+            AssertRefusal("{\"type\":\"number\",\"format\":\"decimal\"}", "Unsupported number format: 'decimal'");
+            AssertRefusal("{\"type\":\"string\",\"title\":\"E\",\"enum\":[5]}", "Enum members must be strings");
+            AssertRefusal("{\"type\":\"string\",\"enum\":[\"A\"]}", "Enum schema must include 'title'");
+            AssertRefusal("{\"type\":\"object\",\"title\":\"T\",\"properties\":{},\"additionalProperties\":true}", "Struct must declare additionalProperties: false");
+            AssertRefusal("{\"type\":\"object\",\"properties\":{}}", "Struct schema must include 'title'");
+            AssertRefusal("{\"type\":\"object\",\"title\":\"T\"}", "Struct schema must include 'properties'");
+            AssertRefusal("{\"type\":\"array\"}", "Array schema must include 'items'");
+            AssertRefusal("{\"type\":\"array\",\"items\":{\"type\":\"array\",\"items\":{\"type\":\"number\"}}}", "Nested arrays are not supported in the Dale profile");
+            AssertRefusal("{\"type\":\"number\",\"writeOnly\":true}", "writeOnly is only supported on string or string? schemas in v1");
+        }
+
+        [TestMethod]
+        public void StillAcceptTheWrongTypesItIgnoresToday()
+        {
+            // An `enum` that is not an array is ignored, and a `required` that is not an array counts as empty. Refusing
+            // them would narrow what the parser accepts.
+            var enumNotArray = TypeSchemaSerialization.FromJsonSchema(JsonNode.Parse("{\"type\":\"string\",\"enum\":\"A\"}")!);
+            Assert.AreEqual(new PrimitiveTypeRef(PrimitiveKind.String), enumNotArray.Type);
+
+            var requiredNotArray = TypeSchemaSerialization.FromJsonSchema(JsonNode.Parse("{\"type\":\"object\",\"title\":\"T\",\"properties\":{},\"required\":\"a\"}")!);
+            Assert.IsEmpty(((StructTypeRef)requiredNotArray.Type).Required);
+        }
+
+        [TestMethod]
+        public void StillAcceptKeywordsOfTheRightJsonType()
+        {
+            var node =
+                JsonNode.Parse("{\"type\":[\"number\",\"null\"],\"format\":\"float\",\"title\":\"T\",\"description\":\"D\",\"x-unit\":\"kW\",\"minimum\":0,\"maximum\":1.5," +
+                               "\"readOnly\":true,\"writeOnly\":false,\"x-kind\":\"measurement\"}")!;
+            var schema = TypeSchemaSerialization.FromJsonSchema(node);
+            Assert.AreEqual(new NullableTypeRef(new PrimitiveTypeRef(PrimitiveKind.Float)), schema.Type);
+            Assert.AreEqual("T", schema.Annotations.Title);
+            Assert.AreEqual("D", schema.Annotations.Description);
+            Assert.AreEqual("kW", schema.Annotations.Unit);
+            Assert.AreEqual(0d, schema.Annotations.Minimum);
+            Assert.AreEqual(1.5d, schema.Annotations.Maximum);
+            Assert.IsTrue(schema.Annotations.ReadOnly);
+            Assert.AreEqual(MeasuringPointKind.Measurement, schema.Annotations.Kind);
+
+            var enumNode = JsonNode.Parse("{\"type\":[\"null\",\"string\"],\"title\":\"E\",\"enum\":[\"A\",null]}")!;
+            Assert.AreEqual(new NullableTypeRef(new EnumTypeRef("E", ImmutableArray.Create("A"))), TypeSchemaSerialization.FromJsonSchema(enumNode).Type);
+        }
+
+        private static void AssertRefusal(string schemaJson, string message)
+        {
+            var ex = Assert.ThrowsExactly<InvalidSchemaException>(() => TypeSchemaSerialization.FromJsonSchema(JsonNode.Parse(schemaJson)!));
+            Assert.AreEqual(message, ex.Message, schemaJson);
+        }
     }
 }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace Vion.Contracts.TypeRef
@@ -273,6 +274,7 @@ namespace Vion.Contracts.TypeRef
                 throw new InvalidSchemaException("Schema must be a JSON object");
             }
 
+            RequireUniqueKeys(obj, "Duplicate keyword in schema");
             foreach (var kv in obj)
             {
                 if (!AllowedKeywords.Contains(kv.Key))
@@ -328,10 +330,8 @@ namespace Vion.Contracts.TypeRef
                 return (s, false);
             }
 
-            if (t is JsonArray arr && arr.Count == 2)
+            if (t is JsonArray arr && arr.Count == 2 && TryReadTypeEntry(arr[0], out var first) && TryReadTypeEntry(arr[1], out var second))
             {
-                var first = arr[0]?.GetValue<string>();
-                var second = arr[1]?.GetValue<string>();
                 if (second == "null" && first is not null)
                 {
                     return (first, true);
@@ -346,23 +346,96 @@ namespace Vion.Contracts.TypeRef
             throw new InvalidSchemaException("Unsupported 'type' shape; allowed: string or [X, \"null\"]");
         }
 
+        // An entry of a `type` array that is neither a string nor null makes the shape unsupported.
+        private static bool TryReadTypeEntry(JsonNode? entry, out string? value)
+        {
+            value = null;
+            return entry is null || (entry is JsonValue v && v.TryGetValue(out value));
+        }
+
         private static TypeAnnotations ParseAnnotations(JsonObject obj)
         {
             return new TypeAnnotations
                    {
-                       Title = obj["title"]?.GetValue<string>(),
-                       Description = obj["description"]?.GetValue<string>(),
-                       Unit = obj["x-unit"]?.GetValue<string>(),
-                       Minimum = obj["minimum"]?.GetValue<double>(),
-                       Maximum = obj["maximum"]?.GetValue<double>(),
-                       ReadOnly = obj["readOnly"]?.GetValue<bool>() ?? false,
-                       WriteOnly = obj["writeOnly"]?.GetValue<bool>() ?? false,
-                       Kind = KindFromWire(obj["x-kind"]?.GetValue<string>()),
+                       Title = ReadString(obj, "title"),
+                       Description = ReadString(obj, "description"),
+                       Unit = ReadString(obj, "x-unit"),
+                       Minimum = ReadNumber(obj, "minimum"),
+                       Maximum = ReadNumber(obj, "maximum"),
+                       ReadOnly = ReadBoolean(obj, "readOnly") ?? false,
+                       WriteOnly = ReadBoolean(obj, "writeOnly") ?? false,
+                       Kind = KindFromWire(ReadString(obj, "x-kind")),
 
                        // Read verbatim; ParseNode keeps `format` only for a plain string (advisory string
                        // format) and strips it for every type-derived format (numeric/temporal/uuid).
-                       Format = obj["format"]?.GetValue<string>(),
+                       Format = ReadString(obj, "format"),
                    };
+        }
+
+        // The Read* helpers accept exactly what GetValue<T> accepted (it throws where TryGetValue answers false) and
+        // refuse the rest with InvalidSchemaException naming the keyword, instead of the InvalidOperationException of
+        // GetValue. An absent keyword, or one set to JSON null, reads as null, as before.
+        private static string? ReadString(JsonObject obj, string keyword)
+        {
+            return TryReadValue<string>(obj, keyword, "a string", out var value) ? value : null;
+        }
+
+        private static double? ReadNumber(JsonObject obj, string keyword)
+        {
+            return TryReadValue<double>(obj, keyword, "a number", out var value) ? value : null;
+        }
+
+        private static bool? ReadBoolean(JsonObject obj, string keyword)
+        {
+            return TryReadValue<bool>(obj, keyword, "a boolean", out var value) ? value : null;
+        }
+
+        private static bool TryReadValue<T>(JsonObject obj, string keyword, string expected, out T value)
+        {
+            var node = obj[keyword];
+            if (node is null)
+            {
+                value = default!;
+                return false;
+            }
+
+            if (node is JsonValue v && v.TryGetValue<T>(out var read))
+            {
+                value = read;
+                return true;
+            }
+
+            throw new InvalidSchemaException($"'{keyword}' must be {expected}");
+        }
+
+        // JsonNode.Parse accepts an object with a duplicate key, and JsonObject throws ArgumentException on first
+        // access to it. Materialise it here so a duplicate is refused like every other invalid schema.
+        private static void RequireUniqueKeys(JsonObject obj, string message)
+        {
+            try
+            {
+                _ = obj.Count;
+            }
+            catch (ArgumentException)
+            {
+                throw new InvalidSchemaException($"{message}: '{FindDuplicateKey(obj)}'");
+            }
+        }
+
+        private static string? FindDuplicateKey(JsonObject obj)
+        {
+            // The failed materialisation leaves the object backed by its parsed element, which ToJsonString writes as is.
+            using var document = JsonDocument.Parse(obj.ToJsonString());
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var property in document.RootElement.EnumerateObject())
+            {
+                if (!seen.Add(property.Name))
+                {
+                    return property.Name;
+                }
+            }
+
+            return null;
         }
 
         private static TypeRef ParsePrimitiveInteger(JsonObject obj)
@@ -403,7 +476,7 @@ namespace Vion.Contracts.TypeRef
                         continue; // null appears in nullable enum; the wrapping NullableTypeRef captures it
                     }
 
-                    if (!e.AsValue().TryGetValue<string>(out var name))
+                    if (e is not JsonValue member || !member.TryGetValue<string>(out var name))
                     {
                         throw new InvalidSchemaException("Enum members must be strings");
                     }
@@ -445,6 +518,7 @@ namespace Vion.Contracts.TypeRef
             var props = obj["properties"] as JsonObject ?? throw new InvalidSchemaException("Struct schema must include 'properties'");
             var requiredArr = obj["required"] as JsonArray ?? new JsonArray();
 
+            RequireUniqueKeys(props, "Duplicate property in 'properties'");
             var fields = ImmutableArray.CreateBuilder<StructField>();
             var sfaBuilder = ImmutableDictionary.CreateBuilder<string, TypeAnnotations>();
             foreach (var kv in props)
@@ -461,7 +535,12 @@ namespace Vion.Contracts.TypeRef
             var required = ImmutableArray.CreateBuilder<string>();
             foreach (var r in requiredArr)
             {
-                required.Add(r!.GetValue<string>());
+                if (r is not JsonValue entry || !entry.TryGetValue<string>(out var name))
+                {
+                    throw new InvalidSchemaException("'required' entries must be strings");
+                }
+
+                required.Add(name);
             }
 
             return (new StructTypeRef(title, fields.ToImmutable(), required.ToImmutable()), sfaBuilder.ToImmutable());
