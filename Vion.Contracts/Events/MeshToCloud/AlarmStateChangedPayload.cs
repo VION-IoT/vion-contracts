@@ -11,6 +11,6 @@ namespace Vion.Contracts.Events.MeshToCloud
 
         public AlarmParameter[]? AlarmParameters { get; set; }
 
-        public readonly record struct AlarmParameter(string Name, object Value);
+        public readonly record struct AlarmParameter(string Name, object? Value);
     }
 }
