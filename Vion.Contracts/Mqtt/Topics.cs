@@ -194,6 +194,11 @@ namespace Vion.Contracts.Mqtt
         // Hal -> Dale
         public const string AiState = Ai + "/state";
 
+        public const string Ti = "/hw/ti";
+
+        // Hal -> Dale
+        public const string TiState = Ti + "/state";
+
         public const string Ao = "/hw/ao";
 
         // Dale -> Hal

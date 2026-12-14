@@ -13,12 +13,13 @@ using Vion.Contracts.Hw.Ao;
 using Vion.Contracts.Hw.Di;
 using Vion.Contracts.Hw.Do;
 using Vion.Contracts.Hw.Modbus;
+using Vion.Contracts.Hw.Ti;
 using Vion.Contracts.TypeRef;
 
 namespace Vion.Contracts.AotProof
 {
     /// <summary>
-    ///     Drives every <c>hw/*</c> payload and both Modbus enums through <see cref="HwJsonContext" />, and a set of
+    ///     Drives every <c>hw/*</c> payload and its enums through <see cref="HwJsonContext" />, and a set of
     ///     <c>Events/*</c> payloads through <see cref="EventsJsonContext" />, and asserts the result, so that publishing
     ///     this project with <c>PublishAot=true</c> and running the binary is a proof that both contexts are usable from a
     ///     NativeAOT consumer — the hardware-abstraction layers for the first, mesh for the second.
@@ -41,6 +42,7 @@ namespace Vion.Contracts.AotProof
         public static int Main()
         {
             CheckHwStatePayloads();
+            CheckInputFaults();
             CheckModbusPayloads();
             CheckEnums();
             CheckEventsPayloads();
@@ -57,7 +59,7 @@ namespace Vion.Contracts.AotProof
                 return 1;
             }
 
-            Console.WriteLine("AOT proof passed: 10 records + 2 enums round-tripped through HwJsonContext, 6 payloads + an automation with a parameter path through EventsJsonContext, 4 paths resolved by TypePath.Resolve.");
+            Console.WriteLine("AOT proof passed: 11 records + 3 enums round-tripped through HwJsonContext, 6 payloads + an automation with a parameter path through EventsJsonContext, 4 paths resolved by TypePath.Resolve.");
 
             return 0;
         }
@@ -71,6 +73,28 @@ namespace Vion.Contracts.AotProof
             Check(new AiStatePayload(21.4), HwJsonContext.Default.AiStatePayload, "{\"value\":21.4}");
             Check(new AoStatePayload(42.5), HwJsonContext.Default.AoStatePayload, "{\"value\":42.5}");
             Check(new SetAoPayload(-1.25), HwJsonContext.Default.SetAoPayload, "{\"value\":-1.25}");
+        }
+
+        private static void CheckInputFaults()
+        {
+            Check(new AiStatePayload(0, InputFault.OutOfRange), HwJsonContext.Default.AiStatePayload, "{\"value\":0,\"fault\":\"OutOfRange\"}");
+            Check(new TiStatePayload(21.4), HwJsonContext.Default.TiStatePayload, "{\"value\":21.4}");
+            Check(new TiStatePayload(0, InputFault.Error), HwJsonContext.Default.TiStatePayload, "{\"value\":0,\"fault\":\"Error\"}");
+
+            // A reason this package does not know yet reads as Error. Check cannot express it: it re-serialises to another
+            // name than the one read.
+            try
+            {
+                var unknown = JsonSerializer.Deserialize("{\"value\":0,\"fault\":\"SensorGone\"}", HwJsonContext.Default.AiStatePayload)!;
+                if (unknown.Fault != InputFault.Error)
+                {
+                    Failures.Add($"AiStatePayload with an unknown fault: read as {unknown.Fault}, expected Error");
+                }
+            }
+            catch (Exception exception)
+            {
+                Failures.Add($"AiStatePayload with an unknown fault threw {exception.GetType().Name}: {exception.Message}");
+            }
         }
 
         private static void CheckModbusPayloads()
@@ -111,6 +135,11 @@ namespace Vion.Contracts.AotProof
             foreach (var responseCode in Enum.GetValues<ModbusResponseCode>())
             {
                 CheckEnumMember(responseCode, HwJsonContext.Default.ModbusResponseCode);
+            }
+
+            foreach (var fault in Enum.GetValues<InputFault>())
+            {
+                CheckEnumMember(fault, HwJsonContext.Default.InputFault);
             }
         }
 
@@ -244,8 +273,8 @@ namespace Vion.Contracts.AotProof
         private static void CheckEnumMember<TEnum>(TEnum member, JsonTypeInfo<TEnum> typeInfo)
             where TEnum : struct, Enum
         {
-            // The generic JsonStringEnumConverter<TEnum> on the enum type is what makes this the member name and not
-            // its underlying number; that attribute is honoured by the context, which is the half of (a) worth proving.
+            // The converter attribute on the enum type is what makes this the member name and not its underlying number;
+            // that attribute is honoured by the context, which is the half of (a) worth proving.
             Check(member, typeInfo, $"\"{member}\"");
         }
 

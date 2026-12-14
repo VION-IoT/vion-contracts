@@ -35,7 +35,7 @@ namespace Vion.Contracts.Test.Hw
         }
 
         [TestMethod]
-        public void SerialiseAnAnalogInputStateAsValueAndNothingElse()
+        public void SerialiseAGoodAnalogInputStateAsValueAndNothingElse()
         {
             Assert.AreEqual("{\"value\":21.4}", JsonSerializer.Serialize(new AiStatePayload(21.4), WireOptions));
         }
