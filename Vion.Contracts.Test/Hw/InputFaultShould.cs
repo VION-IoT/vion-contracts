@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Vion.Contracts.Hw;
 using Vion.Contracts.Hw.Ai;
@@ -56,6 +57,18 @@ namespace Vion.Contracts.Test.Hw
 
             AssertRead(json, HwJsonContext.Default.AiStatePayload, new AiStatePayload(0, expected));
             AssertRead(json, HwJsonContext.Default.TiStatePayload, new TiStatePayload(0, expected));
+        }
+
+        [TestMethod]
+        public void ReadAnUnknownNameAsErrorThroughOptionsThatCarryTheStandardEnumConverter()
+        {
+            // A converter in the options outranks the one on the enum type, and the standard one throws on a name it
+            // does not know. dale's options carry it.
+            var options = new JsonSerializerOptions(WireOptions) { Converters = { new JsonStringEnumConverter() } };
+            const string json = "{\"value\":0,\"fault\":\"SensorGone\"}";
+
+            Assert.AreEqual(new AiStatePayload(0, InputFault.Error), JsonSerializer.Deserialize<AiStatePayload>(json, options));
+            Assert.AreEqual(new TiStatePayload(0, InputFault.Error), JsonSerializer.Deserialize<TiStatePayload>(json, options));
         }
 
         [TestMethod]
