@@ -10,7 +10,11 @@ namespace Vion.Contracts.Hw.Ao
     ///         payload, so the topic is the single authority for it and the two can never disagree. A captured message
     ///         is therefore only interpretable together with its topic.
     ///     </para>
+    ///     <para>
+    ///         The value is the one applied, on the analog scale <see cref="Ai.AiStatePayload" /> defines: 0 is the lower
+    ///         end of the signal's nominal range and 1 its upper end, and a range through zero is -1 to 1.
+    ///     </para>
     /// </summary>
-    /// <param name="Value">The output value in the endpoint's engineering unit.</param>
+    /// <param name="Value">The applied value, 0 to 1 of the signal's range, or -1 to 1 for a range through zero.</param>
     public record AoStatePayload(double Value);
 }

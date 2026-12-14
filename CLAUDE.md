@@ -61,7 +61,7 @@ sparingly and locally, never to opt a whole file out.
 |------|-------|
 | `Vion.Contracts/Mqtt/` | Topic constants, user-property names, MIME types |
 | `Vion.Contracts/Events/` | JSON payload classes per direction (CloudToMesh, MeshToCloud, MeshToServiceProvider, ServiceProviderToMesh) + `EventsJsonContext` + the generated `events.schema.json` |
-| `Vion.Contracts/Hw/` | JSON payload classes for the SP↔dale hardware contracts (Ai, Ao, Di, Do, Modbus) + `HwJsonContext` |
+| `Vion.Contracts/Hw/` | JSON payload classes for the SP↔dale hardware contracts (Ai, Ao, Di, Do, Modbus, Ti), and what they share (`InputFault`) + `HwJsonContext` |
 | `Vion.Contracts/FlatBuffers/` | `.fbs` schemas (Common, Sw, Remote, System) |
 | `Vion.Contracts/FlatBuffers.Generated/` | Generated C# from `.fbs` — **regenerated**, see below |
 | `Vion.Contracts/Codec/` | `PropertyValue` encode / decode + JSON-Schema validation |
@@ -117,8 +117,9 @@ sparingly and locally, never to opt a whole file out.
   Producers pass `nameof(T)` as the `schema` user-property, so the type name *is*
   the schema string — an attribute repeating it would be a second, unread source of
   truth that can drift.
-- **Identity lives in the topic**, not the payload. A state payload is `{"value":…}`
-  and nothing more.
+- **Identity lives in the topic**, not the payload. A state payload is `{"value":…}`,
+  and on an analog and a temperature input also `"fault"` while the value is not good —
+  absent otherwise, never `null`. What the values mean is in the XML docs of the payloads.
 - Content type is `MessageMimeTypes.Json`.
 - **Register every new payload in `Hw/HwJsonContext.cs`.** It is the source-generated
   `JsonSerializerContext` for this folder, and the only JSON entry point the NativeAOT
@@ -126,7 +127,9 @@ sparingly and locally, never to opt a whole file out.
   test, and then throws on the device. Enums used by a payload pin their own representation
   with `[JsonConverter(typeof(JsonStringEnumConverter<TEnum>))]` on the enum type, which the
   context inherits; use the **generic** converter, the non-generic one is
-  `[RequiresDynamicCode]` and the generator rejects it with `SYSLIB1034`.
+  `[RequiresDynamicCode]` and the generator rejects it with `SYSLIB1034`. The one
+  exception is `InputFault`, with `InputFaultConverter`: the standard converter throws on a
+  name it does not know, and a reason added later must not cost an older reader the message.
 - The wire shape is pinned by tests in `Vion.Contracts.Test/Hw/` — exact JSON per
   payload, through both the context and plain reflection. There is no CI schema-diff check,
   so these tests are the only guard. AOT-safety is a separate question and a separate proof:

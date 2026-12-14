@@ -140,6 +140,15 @@ namespace Vion.Contracts.Test.Hw
         }
 
         [TestMethod]
+        public void SerialiseEveryInputFaultAsItsMemberNameThroughTheContext()
+        {
+            foreach (var fault in Enum.GetValues<InputFault>())
+            {
+                AssertMatchesReflection(fault, HwJsonContext.Default.InputFault, $"\"{fault}\"");
+            }
+        }
+
+        [TestMethod]
         public void ExposeCamelCaseAsTheGeneratedNamingPolicy()
         {
             // The options are baked into the generated context at compile time; a caller cannot pass them in. Pinning

@@ -4,6 +4,7 @@ using Vion.Contracts.Hw.Ao;
 using Vion.Contracts.Hw.Di;
 using Vion.Contracts.Hw.Do;
 using Vion.Contracts.Hw.Modbus;
+using Vion.Contracts.Hw.Ti;
 
 // ReSharper disable PartialTypeWithSinglePart this must be a partial class because it is generated
 
@@ -26,6 +27,7 @@ namespace Vion.Contracts.Hw
     ///         <see cref="ModbusResponseCode" /> pin their name-not-number representation with a
     ///         <see cref="JsonConverterAttribute" /> on the type itself, which this context honours. Repeating them
     ///         here would be a second source of truth for the same decision, and only one of the two would be read.
+    ///         <see cref="InputFault" /> does the same with <see cref="InputFaultConverter" />.
     ///     </para>
     /// </summary>
     [JsonSerializable(typeof(DiStatePayload))]
@@ -34,15 +36,17 @@ namespace Vion.Contracts.Hw
     [JsonSerializable(typeof(AiStatePayload))]
     [JsonSerializable(typeof(AoStatePayload))]
     [JsonSerializable(typeof(SetAoPayload))]
+    [JsonSerializable(typeof(TiStatePayload))]
     [JsonSerializable(typeof(GetModbusPayload))]
     [JsonSerializable(typeof(GetModbusResponsePayload))]
     [JsonSerializable(typeof(SetModbusPayload))]
     [JsonSerializable(typeof(SetModbusResponsePayload))]
 
-    // The two enums are serializable in their own right so a caller can round-trip a bare function or response code
-    // through the context, not only as a field of a payload.
+    // The enums are serializable in their own right so a caller can round-trip a bare function code, response code or
+    // fault through the context, not only as a field of a payload.
     [JsonSerializable(typeof(ModbusFunctionCode))]
     [JsonSerializable(typeof(ModbusResponseCode))]
+    [JsonSerializable(typeof(InputFault))]
     [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, DictionaryKeyPolicy = JsonKnownNamingPolicy.CamelCase)]
     public partial class HwJsonContext : JsonSerializerContext;
 }
