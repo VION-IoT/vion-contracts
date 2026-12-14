@@ -16,7 +16,8 @@ namespace Vion.Contracts.Hw.Ti
     ///         The value is degrees Celsius, as measured: not normalized and not clamped. It is always sent, also beside
     ///         a fault, and is finite. Beside <see cref="InputFault.Error" /> a provider sends 0, which is not a
     ///         measurement, so a reader looks at the fault before it uses the value. Beside
-    ///         <see cref="InputFault.OutOfRange" /> a provider sends what it measured. The payload checks neither.
+    ///         <see cref="InputFault.OutOfRange" /> a provider sends what it measured, or the range's end where the
+    ///         hardware clamps. The payload checks neither.
     ///     </para>
     /// </summary>
     /// <param name="Value">The temperature in degrees Celsius.</param>
@@ -24,5 +25,6 @@ namespace Vion.Contracts.Hw.Ti
     public record TiStatePayload(
         double Value,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        [property: JsonConverter(typeof(InputFaultConverter))]
         InputFault? Fault = null);
 }

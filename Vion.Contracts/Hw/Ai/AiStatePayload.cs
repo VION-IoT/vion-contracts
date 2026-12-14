@@ -28,8 +28,8 @@ namespace Vion.Contracts.Hw.Ai
     ///     </para>
     ///     <para>
     ///         The value is always sent, also beside a fault, and is finite. Beside <see cref="InputFault.Error" /> a
-    ///         provider sends 0; beside <see cref="InputFault.OutOfRange" /> what it measured. The payload checks
-    ///         neither.
+    ///         provider sends 0; beside <see cref="InputFault.OutOfRange" /> what it measured, or the range's end where
+    ///         the hardware clamps. The payload checks neither.
     ///     </para>
     /// </summary>
     /// <param name="Value">The input value, 0 to 1 of the signal's range, or -1 to 1 for a range through zero.</param>
@@ -37,5 +37,6 @@ namespace Vion.Contracts.Hw.Ai
     public record AiStatePayload(
         double Value,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        [property: JsonConverter(typeof(InputFaultConverter))]
         InputFault? Fault = null);
 }
